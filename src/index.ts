@@ -205,5 +205,13 @@ export function generateASCII(data: string, options: Omit<QRCodeOptions, 'render
   return result.ascii!;
 }
 
+/**
+ * Generate QR code as a Data URL (SVG format)
+ */
+export function generateDataURL(data: string, options: Omit<QRCodeOptions, 'renderer'> = {}): string {
+  const svg = generateSVG(data, options);
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
 // Export types
 export type { ErrorCorrectionLevel, QRMatrix, VersionInfo };

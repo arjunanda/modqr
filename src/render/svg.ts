@@ -4,7 +4,7 @@
  */
 
 import type { QRMatrix } from '../core/matrix.js';
-import { BaseRenderer, type StyleOptions } from './renderer.js';
+import { BaseRenderer, type StyleOptions, type QRStyleRenderer } from './renderer.js';
 import * as Styles from '../style/index.js';
 import { QRStyle } from './types.js';
 
@@ -35,45 +35,59 @@ export function renderSVG(matrix: QRMatrix, options: SVGOptions): string {
   } = options;
 
   const matrixSize = matrix.length;
-  const moduleSize = size / (matrixSize + margin * 2);
+  // Use integer module size to ensure pixel-perfect alignment (no sub-pixel gaps)
+  const moduleSize = Math.max(1, Math.floor(size / (matrixSize + margin * 2)));
   const actualSize = (matrixSize + margin * 2) * moduleSize;
 
-  let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${actualSize} ${actualSize}" width="${actualSize}" height="${actualSize}">`;
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${actualSize} ${actualSize}" width="${actualSize}" height="${actualSize}" shape-rendering="crispEdges">`;
   
-  // Background
   svg += `<rect width="${actualSize}" height="${actualSize}" fill="${background}"/>`;
   
-  // Select style renderer
-  let styleRenderer;
-  switch (style) {
-    case 'liquid': styleRenderer = new Styles.LiquidStyle(); break;
-    case 'blob': styleRenderer = new Styles.BlobStyle(); break;
-    case 'wave': styleRenderer = new Styles.WaveStyle(); break;
-    case 'pixel': styleRenderer = new Styles.PixelStyle(); break;
-    case 'gradient': styleRenderer = new Styles.GradientStyle(); break;
-    case 'neon': styleRenderer = new Styles.NeonStyle(); break;
-    case 'glass': styleRenderer = new Styles.GlassStyle(); break;
-    case 'dot-matrix': styleRenderer = new Styles.DotMatrixStyle(); break;
-    case 'diamond': styleRenderer = new Styles.DiamondStyle(); break;
-    case 'star': styleRenderer = new Styles.StarStyle(); break;
-    case 'glitch': styleRenderer = new Styles.GlitchStyle(); break;
-    case 'plus-cross': styleRenderer = new Styles.PlusCrossStyle(); break;
-    case 'smooth-connected': styleRenderer = new Styles.SmoothConnectedStyle(); break;
-    case 'dots': 
-      styleRenderer = new Styles.DotsStyle(); 
-      break;
-    case 'rounded':
-      styleRenderer = new Styles.RoundedStyle();
-      break;
-    default:
-      styleRenderer = {
-        drawModule: (x: number, y: number, _r: number, _c: number, s: number, _m: QRMatrix, opts: StyleOptions) => 
-          `<rect x="${x}" y="${y}" width="${s}" height="${s}" fill="${opts.foreground}"/>`
-      };
-  }
+  if (style === 'square') {
+    let pathData = '';
+    for (let row = 0; row < matrixSize; row++) {
+      for (let col = 0; col < matrixSize; col++) {
+        if (matrix[row][col]) {
+          const x = (col + margin) * moduleSize;
+          const y = (row + margin) * moduleSize;
+          pathData += `M${x},${y}h${moduleSize}v${moduleSize}h-${moduleSize}z `;
+        }
+      }
+    }
+    svg += `<path d="${pathData}" fill="${foreground}"/>`;
+  } else {
+    // Other styles use the BaseRenderer
+    let styleRenderer: QRStyleRenderer;
+    switch (style) {
+      case 'liquid': styleRenderer = new Styles.LiquidStyle(); break;
+      case 'blob': styleRenderer = new Styles.BlobStyle(); break;
+      case 'wave': styleRenderer = new Styles.WaveStyle(); break;
+      case 'pixel': styleRenderer = new Styles.PixelStyle(); break;
+      case 'gradient': styleRenderer = new Styles.GradientStyle(); break;
+      case 'neon': styleRenderer = new Styles.NeonStyle(); break;
+      case 'glass': styleRenderer = new Styles.GlassStyle(); break;
+      case 'dot-matrix': styleRenderer = new Styles.DotMatrixStyle(); break;
+      case 'diamond': styleRenderer = new Styles.DiamondStyle(); break;
+      case 'star': styleRenderer = new Styles.StarStyle(); break;
+      case 'glitch': styleRenderer = new Styles.GlitchStyle(); break;
+      case 'plus-cross': styleRenderer = new Styles.PlusCrossStyle(); break;
+      case 'smooth-connected': styleRenderer = new Styles.SmoothConnectedStyle(); break;
+      case 'dots': 
+        styleRenderer = new Styles.DotsStyle(); 
+        break;
+      case 'rounded':
+        styleRenderer = new Styles.RoundedStyle();
+        break;
+      default:
+        styleRenderer = {
+          drawModule: (x: number, y: number, _r: number, _c: number, s: number) => 
+            `<rect x="${x}" y="${y}" width="${s}" height="${s}" fill="${foreground}"/>`
+        };
+    }
 
-  const renderer = new BaseRenderer(styleRenderer);
-  svg += renderer.render(matrix, { ...options, size, margin, foreground, background });
+    const renderer = new BaseRenderer(styleRenderer);
+    svg += renderer.render(matrix, { ...options, size: actualSize, margin, foreground, background });
+  }
   
   // Add logo if specified
   if (logo) {

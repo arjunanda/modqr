@@ -5,7 +5,6 @@
  */
 
 import type { ErrorCorrectionLevel, VersionInfo } from './version.js';
-import { getAvailableModules } from './version.js';
 
 /**
  * Galois Field GF(256) exponential table
@@ -154,25 +153,7 @@ export function getEccCountPerBlock(
   ecLevel: ErrorCorrectionLevel,
   _blockIndex: number
 ): number {
-  const eccBlocks = versionInfo.eccBlocks[ecLevel];
-  
-  // Calculate total codewords for this version
-  // Size = 17 + version * 4
-  
-  // Available modules for data + ECC
-  const availableModules = getAvailableModules(versionInfo.version);
-  const totalCodewords = Math.floor(availableModules / 8);
-  
-  let totalDataCodewords = 0;
-  let totalBlocks = 0;
-  for (const [g1Blocks, g1Codewords, g2Blocks, g2Codewords] of eccBlocks) {
-    totalDataCodewords += g1Blocks * g1Codewords + g2Blocks * g2Codewords;
-    totalBlocks += g1Blocks + g2Blocks;
-  }
-  
-  const totalEccCodewords = totalCodewords - totalDataCodewords;
-  
-  return Math.floor(totalEccCodewords / totalBlocks);
+  return versionInfo.eccCodewordsPerBlock[ecLevel];
 }
 
 /**

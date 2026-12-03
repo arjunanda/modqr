@@ -201,6 +201,17 @@ export function reserveFormatAreas(reservation: ReservationMap): void {
   for (let i = 0; i < 7; i++) {
     reservation[size - 1 - i][8] = true;
   }
+  
+  // Version info areas (for version >= 7)
+  // Bottom-left: 3 rows x 6 cols. Top-right: 6 rows x 3 cols.
+  if (size >= 45) { // Version 7 size is 45x45
+    for (let i = 0; i < 6; i++) {
+      for (let j = 0; j < 3; j++) {
+        reservation[size - 11 + j][i] = true; // Bottom-left (3 rows x 6 cols)
+        reservation[i][size - 11 + j] = true; // Top-right (6 rows x 3 cols)
+      }
+    }
+  }
 }
 
 /**
@@ -216,40 +227,70 @@ export function placeFormatInfo(
 ): void {
   const size = matrix.length;
   
-  // Format info: 5 bits (2 for EC level, 3 for mask) + 10 bits BCH error correction
-  // formatBits[0] = MSB (bit 14), formatBits[14] = LSB (bit 0)
-  const formatBits = generateFormatBits(ecLevel, maskPattern);
+  // Format info: 15 bits with BCH error correction.
+  // Per ISO 18004 / nayuki: bit0 (LSB) placed at (8,0), bit14 (MSB) at (0,8).
+  // We generate as LSB-first: bits[0]=bit0, bits[14]=bit14.
+  const bits = generateFormatBits(ecLevel, maskPattern);
   
-  // === Top-Left Area ===
-  // Bits 14-9 -> (8,0) to (8,5)
-  for (let i = 0; i < 6; i++) {
-    matrix[8][i] = formatBits[i];
-  }
-  // Bit 8 -> (8,7)
-  matrix[8][7] = formatBits[6];
-  // Bit 7 -> (8,8)
-  matrix[8][8] = formatBits[7];
-  // Bit 6 -> (7,8)
-  matrix[7][8] = formatBits[8];
-  // Bits 5-0 -> (5,8) to (0,8)
-  for (let i = 0; i < 6; i++) {
-    matrix[5 - i][8] = formatBits[9 + i];
-  }
+  // === Top-Left Copy ===
+  // Horizontal: bit0-bit5 at (8,0)-(8,5), skip (8,6)=timing, bit6 at (8,7)
+  for (let i = 0; i <= 5; i++) matrix[8][i] = bits[i];
+  matrix[8][7] = bits[6];
+  // Vertical: bit7 at (8,8), bit8 at (7,8), skip (6,8)=timing, bit9-bit14 at (5,8)-(0,8)
+  matrix[8][8] = bits[7];
+  matrix[7][8] = bits[8];
+  for (let i = 9; i < 15; i++) matrix[14 - i][8] = bits[i];
   
-  // === Top-Right Area ===
-  // Bits 7-0 -> (8, size-8) to (8, size-1)
-  for (let i = 0; i < 8; i++) {
-    matrix[8][size - 8 + i] = formatBits[7 + i];
-  }
+  // === Top-Right Copy ===
+  // bit0-bit7 at (8,size-1)-(8,size-8)
+  for (let i = 0; i < 8; i++) matrix[8][size - 1 - i] = bits[i];
   
-  // === Bottom-Left Area ===
-  // Bits 14-8 -> (size-1, 8) to (size-7, 8)
-  for (let i = 0; i < 7; i++) {
-    matrix[size - 1 - i][8] = formatBits[i];
-  }
+  // === Bottom-Left Copy ===
+  // bit8-bit14 at (size-7,8)-(size-1,8)
+  for (let i = 8; i < 15; i++) matrix[size - 15 + i][8] = bits[i];
   
-  // Dark module (always dark)
+  // Dark module (always dark, not part of format info)
   matrix[size - 8][8] = true;
+}
+
+/**
+ * Place version information (for version >= 7)
+ */
+export function placeVersionInfo(matrix: QRMatrix, version: number): void {
+  if (version < 7) return;
+  
+  const size = matrix.length;
+  const bits = generateVersionBits(version);
+  
+  // Per ISO 18004 / nayuki reference: i%3 for row offset, i/3 for col offset
+  for (let i = 0; i < 18; i++) {
+    const bit = bits[i];
+    // Bottom-left: 3 rows x 6 cols
+    matrix[size - 11 + (i % 3)][Math.floor(i / 3)] = bit;
+    // Top-right: 6 rows x 3 cols
+    matrix[Math.floor(i / 3)][size - 11 + (i % 3)] = bit;
+  }
+}
+
+/**
+ * Generate version information bits (BCH(18, 6))
+ */
+function generateVersionBits(version: number): boolean[] {
+  // Generator polynomial: x^12 + x^11 + x^10 + x^9 + x^8 + x^5 + x^2 + 1 (0x1F25)
+  let bits = version << 12;
+  for (let i = 5; i >= 0; i--) {
+    if (bits & (1 << (i + 12))) {
+      bits ^= 0b1111100100101 << i;
+    }
+  }
+  
+  const value = (version << 12) | bits;
+  const result: boolean[] = [];
+  for (let i = 0; i < 18; i++) {
+    result.push(((value >> i) & 1) === 1);
+  }
+  
+  return result;
 }
 
 /**
@@ -276,9 +317,9 @@ function generateFormatBits(
   // XOR with mask pattern 101010000010010
   const maskedValue = formatValue ^ 0b101010000010010;
   
-  // Convert to boolean array (15 bits)
+  // Convert to boolean array (15 bits, LSB first: result[0]=bit0, result[14]=bit14)
   const result: boolean[] = [];
-  for (let i = 14; i >= 0; i--) {
+  for (let i = 0; i < 15; i++) {
     result.push(((maskedValue >> i) & 1) === 1);
   }
   
@@ -340,7 +381,7 @@ export function buildMatrix(
   const size = versionInfo.size;
   const matrix = createMatrix(size);
   
-  // 1. Place function patterns
+  // 1. Place function patterns (alignment MUST come before timing so row/col 6 alignment patterns are placed)
   placeFinderPatterns(matrix, reservation);
   placeAlignmentPatterns(matrix, reservation, versionInfo.version);
   placeTimingPatterns(matrix, reservation);
@@ -348,10 +389,13 @@ export function buildMatrix(
   // 2. Place dark module
   placeDarkModule(matrix, reservation);
   
-  // 3. Reserve format areas
+  // 3. Reserve format and version areas
   reserveFormatAreas(reservation);
   
-  // 4. Place data (will be masked later)
+  // 4. Place version information
+  placeVersionInfo(matrix, versionInfo.version);
+  
+  // 5. Place data (will be masked later)
   placeData(matrix, reservation, data);
   
   return matrix;
