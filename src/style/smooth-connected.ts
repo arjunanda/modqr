@@ -1,5 +1,5 @@
 import type { QRMatrix } from '../core/matrix.js';
-import type { QRStyleRenderer, StyleOptions } from '../render/renderer.js';
+import { isFinderPattern, type QRStyleRenderer, type StyleOptions } from '../render/renderer.js';
 
 export class SmoothConnectedStyle implements QRStyleRenderer {
   drawModule(
@@ -13,24 +13,31 @@ export class SmoothConnectedStyle implements QRStyleRenderer {
   ): string {
     const matrixSize = matrix.length;
     
-    // Check if we have a left neighbor - if yes, skip (let the leftmost handle it)
-    const hasLeft = col > 0 && matrix[row][col - 1];
+    // Only merge with a left neighbor that is also a data module. Finder
+    // patterns are drawn separately by BaseRenderer, so treating them as
+    // neighbors would leave this module undrawn.
+    const hasLeft =
+      col > 0 && matrix[row][col - 1] && !isFinderPattern(row, col - 1, matrixSize);
     if (hasLeft) {
       return '';
     }
     
-    // Count consecutive horizontal modules (max 4)
+    // Count consecutive horizontal data modules
     let groupWidth = 1;
     let checkCol = col + 1;
     
-    while (checkCol < matrixSize && matrix[row][checkCol] && groupWidth < 4) {
+    while (
+      checkCol < matrixSize &&
+      matrix[row][checkCol] &&
+      !isFinderPattern(row, checkCol, matrixSize)
+    ) {
       groupWidth++;
       checkCol++;
     }
     
     // If group size is 1, draw circle
     if (groupWidth === 1) {
-      const radius = size * 0.35;
+      const radius = size * 0.45;
       const cx = x + size / 2;
       const cy = y + size / 2;
       return `<circle cx="${cx}" cy="${cy}" r="${radius}" fill="${options.foreground}"/>`;
@@ -38,7 +45,7 @@ export class SmoothConnectedStyle implements QRStyleRenderer {
     
     // Draw horizontal capsule/pill for grouped modules
     const capsuleWidth = groupWidth * size;
-    const capsuleHeight = size * 0.6;
+    const capsuleHeight = size * 0.85;
     const capsuleX = x;
     const capsuleY = y + (size - capsuleHeight) / 2;
     const radius = capsuleHeight / 2;
@@ -58,17 +65,24 @@ export class SmoothConnectedStyle implements QRStyleRenderer {
   ): void {
     const matrixSize = matrix.length;
     
-    // Check if we have a left neighbor - if yes, skip (let the leftmost handle it)
-    const hasLeft = col > 0 && matrix[row][col - 1];
+    // Only merge with a left neighbor that is also a data module. Finder
+    // patterns are drawn separately by BaseRenderer, so treating them as
+    // neighbors would leave this module undrawn.
+    const hasLeft =
+      col > 0 && matrix[row][col - 1] && !isFinderPattern(row, col - 1, matrixSize);
     if (hasLeft) {
       return;
     }
     
-    // Count consecutive horizontal modules (max 4)
+    // Count consecutive horizontal data modules
     let groupWidth = 1;
     let checkCol = col + 1;
     
-    while (checkCol < matrixSize && matrix[row][checkCol] && groupWidth < 4) {
+    while (
+      checkCol < matrixSize &&
+      matrix[row][checkCol] &&
+      !isFinderPattern(row, checkCol, matrixSize)
+    ) {
       groupWidth++;
       checkCol++;
     }
@@ -76,7 +90,7 @@ export class SmoothConnectedStyle implements QRStyleRenderer {
     ctx.fillStyle = options.foreground;
     
     if (groupWidth === 1) {
-      const radius = size * 0.35;
+      const radius = size * 0.45;
       const cx = x + size / 2;
       const cy = y + size / 2;
       ctx.beginPath();
@@ -84,7 +98,7 @@ export class SmoothConnectedStyle implements QRStyleRenderer {
       ctx.fill();
     } else {
       const capsuleWidth = groupWidth * size;
-      const capsuleHeight = size * 0.6;
+      const capsuleHeight = size * 0.85;
       const capsuleX = x;
       const capsuleY = y + (size - capsuleHeight) / 2;
       const radius = capsuleHeight / 2;
