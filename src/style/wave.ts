@@ -14,15 +14,16 @@ export class WaveStyle implements QRStyleRenderer {
     options: StyleOptions
   ): string {
     const id = `wave-${this.idCounter++}`;
-    const amplitude = size * 0.15;
+    const amplitude = size * 0.08;
     const frequency = 0.5;
     const phase = row * 0.5;
+    const baseline = 0.35;
     
     // Create a wavy path for clipping
     let wavePath = `M${x},${y + size / 2}`;
     for (let i = 0; i <= 10; i++) {
       const px = x + (i / 10) * size;
-      const py = y + size / 2 + Math.sin((i / 10) * Math.PI * 2 * frequency + phase) * amplitude;
+      const py = y + size * baseline + Math.sin((i / 10) * Math.PI * 2 * frequency + phase) * amplitude;
       wavePath += `L${px},${py}`;
     }
     wavePath += `L${x + size},${y + size} L${x},${y + size} Z`;
@@ -45,17 +46,18 @@ export class WaveStyle implements QRStyleRenderer {
     _matrix: QRMatrix,
     options: StyleOptions
   ): void {
-    const amplitude = size * 0.15;
+    const amplitude = size * 0.08;
     const frequency = 0.5;
     const phase = row * 0.5;
+    const baseline = 0.35;
 
     ctx.fillStyle = options.foreground;
     ctx.beginPath();
-    ctx.moveTo(x, y + size / 2);
+    ctx.moveTo(x, y + size * baseline);
 
     for (let i = 0; i <= 10; i++) {
       const px = x + (i / 10) * size;
-      const py = y + size / 2 + Math.sin((i / 10) * Math.PI * 2 * frequency + phase) * amplitude;
+      const py = y + size * baseline + Math.sin((i / 10) * Math.PI * 2 * frequency + phase) * amplitude;
       ctx.lineTo(px, py);
     }
 
