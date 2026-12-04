@@ -84,6 +84,7 @@ export function renderCanvas(
 
   // Canvas style renderers need to be wrapped to support Canvas context
   const canvasStyleWrapper = {
+    preserveAlignmentPatterns: (styleRenderer as QRStyleRenderer).preserveAlignmentPatterns === true,
     setup: (opts: StyleOptions) => (styleRenderer as any).setup?.(opts),
     drawBackground: (opts: StyleOptions) => (styleRenderer as any).drawBackground?.(opts) || '',
     drawModule: (x: number, y: number, r: number, c: number, s: number, m: QRMatrix, opts: StyleOptions) => {

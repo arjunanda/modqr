@@ -2,6 +2,9 @@ import type { QRMatrix } from '../core/matrix.js';
 import type { QRStyleRenderer, StyleOptions } from '../render/renderer.js';
 
 export class WaveStyle implements QRStyleRenderer {
+  // The wave cut-out destroys the 5x5 alignment pattern, so keep it square.
+  preserveAlignmentPatterns = true;
+
   private idCounter = 0;
 
   drawModule(
@@ -13,7 +16,9 @@ export class WaveStyle implements QRStyleRenderer {
     _matrix: QRMatrix,
     options: StyleOptions
   ): string {
-    const id = `wave-${this.idCounter++}`;
+    // Prefix with the per-render id so multiple QR codes on the same page do
+    // not resolve each other's clipPath definitions.
+    const id = `${options.idPrefix ?? ''}wave-${this.idCounter++}`;
     const amplitude = size * 0.08;
     const frequency = 0.5;
     const phase = row * 0.5;

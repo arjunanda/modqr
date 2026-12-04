@@ -1,4 +1,5 @@
 import type { QRMatrix } from '../core/matrix.js';
+import { getAlignmentPatternPositions } from '../core/version.js';
 import type { FinderStyle, CustomFinderStyles } from './types.js';
 import { getFinderRenderer, getFinderPosition } from '../style/finders/index.js';
 
@@ -21,6 +22,12 @@ export interface StyleOptions {
  * Interface for style-specific rendering logic
  */
 export interface QRStyleRenderer {
+  /**
+   * When true, modules that belong to an alignment pattern are drawn as solid
+   * squares. Decorative shapes tend to break the 5x5 alignment pattern that
+   * scanners rely on for versions 2 and above.
+   */
+  preserveAlignmentPatterns?: boolean;
   setup?(options: StyleOptions): void;
   drawBackground?(options: StyleOptions): string;
   drawModule(
@@ -79,6 +86,9 @@ export class BaseRenderer {
     
     let output = '';
     const renderedFinders = new Set<'topLeft' | 'topRight' | 'bottomLeft'>();
+    const alignmentCenters = this.style.preserveAlignmentPatterns
+      ? getAlignmentPatternPositions(Math.round((matrixSize - 17) / 4))
+      : [];
     
     if (this.style.setup) {
       this.style.setup(options);
@@ -129,6 +139,20 @@ export class BaseRenderer {
         if (matrix[row][col]) {
           const x = (col + options.margin) * moduleSize;
           const y = (row + options.margin) * moduleSize;
+          const inAlignmentPattern = alignmentCenters.some(
+            ([centerRow, centerCol]) =>
+              Math.abs(row - centerRow) <= 2 && Math.abs(col - centerCol) <= 2
+          );
+
+          if (inAlignmentPattern) {
+            if (options.ctx) {
+              options.ctx.fillStyle = options.foreground;
+              options.ctx.fillRect(x, y, moduleSize, moduleSize);
+            } else {
+              output += `<rect x="${x}" y="${y}" width="${moduleSize}" height="${moduleSize}" fill="${options.foreground}"/>`;
+            }
+            continue;
+          }
           
           if (options.ctx && this.style.drawCanvas) {
             this.style.drawCanvas(options.ctx, x, y, row, col, moduleSize, matrix, options);

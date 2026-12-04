@@ -19,6 +19,21 @@ export interface LogoConfig {
 export interface SVGOptions extends StyleOptions {
   style?: QRStyle;
   logo?: LogoConfig;
+  /** Prefix for internal SVG ids (clipPath, gradient, filter). */
+  idPrefix?: string;
+}
+
+/**
+ * SVG element ids must be unique across the whole document, not just within a
+ * single <svg>, because `url(#id)` references are resolved document-wide.
+ * Without a unique prefix, rendering several QR codes on one page (for example
+ * thumbnail previews) makes their clipPaths, gradients and filters collide.
+ */
+const ID_NAMESPACE = Math.random().toString(36).slice(2, 8);
+let svgIdCounter = 0;
+
+function createIdPrefix(): string {
+  return `modqr-${ID_NAMESPACE}-${svgIdCounter++}-`;
 }
 
 /**
@@ -38,6 +53,7 @@ export function renderSVG(matrix: QRMatrix, options: SVGOptions): string {
   // Use integer module size to ensure pixel-perfect alignment (no sub-pixel gaps)
   const moduleSize = Math.max(1, Math.floor(size / (matrixSize + margin * 2)));
   const actualSize = (matrixSize + margin * 2) * moduleSize;
+  const idPrefix = options.idPrefix ?? createIdPrefix();
 
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${actualSize} ${actualSize}" width="${actualSize}" height="${actualSize}" shape-rendering="crispEdges">`;
   
@@ -86,7 +102,14 @@ export function renderSVG(matrix: QRMatrix, options: SVGOptions): string {
     }
 
     const renderer = new BaseRenderer(styleRenderer);
-    svg += renderer.render(matrix, { ...options, size: actualSize, margin, foreground, background });
+    svg += renderer.render(matrix, {
+      ...options,
+      size: actualSize,
+      margin,
+      foreground,
+      background,
+      idPrefix,
+    });
   }
   
   // Add logo if specified
